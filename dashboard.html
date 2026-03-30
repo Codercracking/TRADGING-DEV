@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FXTrade | Live Terminal</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lightweight-charts/dist/lightweight-charts.standalone.production.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: white;
+            overflow: hidden;
+        }
+
+        #chart-container {
+            height: calc(100vh - 120px);
+            width: 100%;
+        }
+    </style>
+</head>
+
+<body class="bg-[#020617] text-slate-100 h-screen overflow-hidden flex flex-col">
+
+    <!-- Pro Terminal Navbar -->
+    <nav class="h-16 flex items-center justify-between px-6 bg-slate-900 border-b border-white/5 z-50">
+        <div class="flex items-center space-x-8">
+            <h1 class="text-xl font-black tracking-tighter text-emerald-400">FX<span class="text-white">TERMINAL</span>
+            </h1>
+            <div class="flex items-center space-x-6 text-[11px] font-medium text-slate-400 uppercase tracking-widest">
+                <div class="flex flex-col">
+                    <span>Balance</span>
+                    <span id="balance" class="text-white font-mono text-sm">$10,000.00</span>
+                </div>
+                <div class="flex flex-col">
+                    <span>Equity</span>
+                    <span id="equity" class="text-white font-mono text-sm">$10,000.00</span>
+                </div>
+                <div class="h-8 w-[1px] bg-white/10"></div>
+                <div class="flex flex-col">
+                    <span>Server Status</span>
+                    <span class="text-emerald-500 flex items-center gap-1">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                        Optimal
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center space-x-4">
+            <button onclick="logout()" class="p-2 text-slate-400 hover:text-white transition">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9" />
+                </svg>
+            </button>
+        </div>
+    </nav>
+
+    <main class="flex-1 flex overflow-hidden">
+        <!-- Dashboard Chart Area -->
+        <div class="flex-1 relative bg-black">
+            <!-- TradingView Widget BEGIN -->
+            <div class="tradingview-widget-container" style="height:100%; width:100%">
+                <div id="tradingview_advanced" style="height:100%; width:100%"></div>
+                <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+                <script type="text/javascript">
+                    new TradingView.widget(
+                        {
+                            "autosize": true,
+                            "symbol": "FX:EURUSD",
+                            "interval": "1",
+                            "timezone": "Etc/UTC",
+                            "theme": "dark",
+                            "style": "1",
+                            "locale": "en",
+                            "toolbar_bg": "#0f172a",
+                            "enable_publishing": false,
+                            "withdateranges": true,
+                            "hide_side_toolbar": false,
+                            "allow_symbol_change": true,
+                            "details": true,
+                            "hotlist": true,
+                            "calendar": true,
+                            "container_id": "tradingview_advanced"
+                        });
+                </script>
+            </div>
+        </div>
+
+        <!-- Pro Trading Panel -->
+        <div class="w-96 bg-slate-950 border-l border-white/5 flex flex-col overflow-y-auto">
+            <!-- Execution Panel -->
+            <div class="p-6 border-b border-white/5">
+                <div class="flex items-center justify-between mb-6">
+                    <select id="pairSelector" class="bg-transparent text-lg font-bold outline-none cursor-pointer">
+                        <option value="EURUSD">EUR/USD</option>
+                        <option value="GBPUSD">GBP/USD</option>
+                        <option value="USDJPY">USD/JPY</option>
+                    </select>
+                    <div class="flex items-center space-x-2 text-[10px] text-slate-500">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                        LIVE DATA
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-1.5">Trade
+                            Volume (Lots)</label>
+                        <div
+                            class="flex items-center bg-slate-900 border border-white/5 rounded-lg overflow-hidden focus-within:border-emerald-500/50 transition">
+                            <button onclick="document.getElementById('volume').stepDown()"
+                                class="px-4 text-slate-400 hover:text-white">-</button>
+                            <input type="number" id="volume" value="0.50" step="0.01"
+                                class="w-full bg-transparent p-3 text-center text-xl font-black outline-none">
+                            <button onclick="document.getElementById('volume').stepUp()"
+                                class="px-4 text-slate-400 hover:text-white">+</button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3">
+                        <button onclick="executeTrade('sell')"
+                            class="group relative overflow-hidden bg-red-500/10 border border-red-500/20 hover:bg-red-500 transition-all rounded-xl p-4 text-left">
+                            <span
+                                class="block text-[10px] font-bold text-red-400 group-hover:text-red-950 uppercase mb-1">Sell</span>
+                            <span id="sellPrice"
+                                class="block text-2xl font-black text-red-500 group-hover:text-red-950 font-mono">--</span>
+                        </button>
+                        <button onclick="executeTrade('buy')"
+                            class="group relative overflow-hidden bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500 transition-all rounded-xl p-4 text-left">
+                            <span
+                                class="block text-[10px] font-bold text-emerald-400 group-hover:text-emerald-950 uppercase mb-1">Buy</span>
+                            <span id="buyPrice"
+                                class="block text-2xl font-black text-emerald-500 group-hover:text-emerald-950 font-mono">--</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sentiment Insight -->
+            <div class="p-6 border-b border-white/5">
+                <h3 class="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-4">Market Sentiment</h3>
+                <div class="h-64 rounded-xl bg-black/40 border border-white/5 relative overflow-hidden">
+                    <div class="tradingview-widget-container">
+                        <div class="tradingview-widget-container__widget"></div>
+                        <script type="text/javascript"
+                            src="https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js"
+                            async>
+                                {
+                                    "interval": "1m",
+                                        "width": "100%",
+                                            "isTransparent": true,
+                                                "height": "100%",
+                                                    "symbol": "FX:EURUSD",
+                                                        "showIntervalTabs": false,
+                                                            "displayMode": "single",
+                                                                "locale": "en",
+                                                                    "colorTheme": "dark"
+                                }
+                            </script>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-6 border-t border-slate-700 pt-4">
+                <h3 class="text-xs font-semibold text-slate-400 uppercase mb-3">Buy/Sell Sentiment</h3>
+                <div class="h-64 rounded-lg overflow-hidden bg-slate-900 border border-slate-700">
+                    <!-- TradingView Widget BEGIN -->
+                    <div class="tradingview-widget-container">
+                        <div class="tradingview-widget-container__widget"></div>
+                        <script type="text/javascript"
+                            src="https://s3.tradingview.com/external-embedding/embed-widget-technical-analysis.js"
+                            async>
+                                {
+                                    "interval": "1m",
+                                        "width": "100%",
+                                            "isTransparent": true,
+                                                "height": "100%",
+                                                    "symbol": "FX:EURUSD",
+                                                        "showIntervalTabs": true,
+                                                            "displayMode": "single",
+                                                                "locale": "en",
+                                                                    "colorTheme": "dark"
+                                }
+                            </script>
+                    </div>
+                    <!-- TradingView Widget END -->
+                </div>
+            </div>
+
+            <div class="mt-6 border-t border-slate-700 pt-4">
+                <h3 class="text-xs font-semibold text-slate-400 uppercase mb-3">Open Positions</h3>
+                <div id="positionsList" class="space-y-2 text-xs">
+                    <p class="text-slate-500 italic text-center">No open trades</p>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        // Initialize Chart
+        const chart = LightweightCharts.createChart(document.getElementById('chart-container'), {
+            layout: { backgroundColor: '#0f172a', textColor: '#94a3b8' },
+            grid: { vertLines: { color: '#1e293b' }, horzLines: { color: '#1e293b' } },
+            crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+            timeScale: { timeVisible: true, secondsVisible: true }
+        });
+
+        const candleSeries = chart.addCandlestickSeries({
+            upColor: '#22c55e', downColor: '#ef4444', borderVisible: false, wickUpColor: '#22c55e', wickDownColor: '#ef4444'
+        });
+
+        // Mock Historical Data
+        let lastClose = 1.0850;
+        let data = [];
+        for (let i = 0; i < 100; i++) {
+            const open = lastClose;
+            const close = open + (Math.random() - 0.5) * 0.001;
+            data.push({ time: Date.now() / 1000 - (100 - i) * 60, open, high: Math.max(open, close) + 0.0002, low: Math.min(open, close) - 0.0002, close });
+            lastClose = close;
+        }
+        candleSeries.setData(data);
+
+        // Real-time updates via Socket
+        const socket = io();
+        let currentPrice = 1.0850;
+
+        socket.on('priceUpdate', (prices) => {
+            const pair = document.getElementById('pairSelector').value;
+            currentPrice = parseFloat(prices[pair]);
+
+            // Update UI prices
+            document.getElementById('buyPrice').innerText = (currentPrice + 0.0002).toFixed(5);
+            document.getElementById('sellPrice').innerText = currentPrice.toFixed(5);
+
+            // Update Chart
+            candleSeries.update({
+                time: Math.floor(Date.now() / 1000),
+                open: lastClose,
+                high: Math.max(lastClose, currentPrice),
+                low: Math.min(lastClose, currentPrice),
+                close: currentPrice
+            });
+        });
+
+        // Mock Trade Execution
+        async function executeTrade(type) {
+            const pair = document.getElementById('pairSelector').value;
+            const volume = document.getElementById('volume').value;
+            const price = currentPrice;
+
+            // UI Feedback
+            const buyPriceSpan = document.getElementById('buyPrice');
+            const sellPriceSpan = document.getElementById('sellPrice');
+            const btn = type === 'buy' ? buyPriceSpan.parentElement : sellPriceSpan.parentElement;
+
+            const originalHtml = btn.innerHTML;
+            btn.innerText = 'EXECUTING...';
+            btn.disabled = true;
+
+            setTimeout(() => {
+                // Add to positions list
+                const positionsList = document.getElementById('positionsList');
+                if (positionsList.querySelector('p.italic')) {
+                    positionsList.innerHTML = '';
+                }
+
+                const positionId = Math.floor(Math.random() * 1000000);
+                const positionHtml = `
+                    <div id="pos-${positionId}" class="flex items-center justify-between p-2 bg-slate-900 rounded border border-slate-700">
+                        <div>
+                            <span class="${type === 'buy' ? 'text-green-400' : 'text-red-400'} font-bold uppercase">${type} ${pair}</span>
+                            <div class="text-[10px] text-slate-500">${volume} Lots @ ${price.toFixed(5)}</div>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-green-400 font-mono">+$0.00</span>
+                            <button onclick="closePosition('${positionId}')" class="block text-[10px] text-red-500 hover:underline">Close</button>
+                        </div>
+                    </div>
+                `;
+                positionsList.insertAdjacentHTML('afterbegin', positionHtml);
+
+                // Restore button
+                btn.innerHTML = originalHtml;
+                btn.disabled = false;
+
+                alert(`${type.toUpperCase()} order executed for ${volume} lots of ${pair}`);
+            }, 800);
+        }
+
+        function closePosition(id) {
+            const el = document.getElementById(`pos-${id}`);
+            if (el) el.remove();
+
+            const positionsList = document.getElementById('positionsList');
+            if (positionsList.children.length === 0) {
+                positionsList.innerHTML = '<p class="text-slate-500 italic text-center">No open trades</p>';
+            }
+        }
+
+        function logout() {
+            localStorage.clear();
+            window.location.href = 'login.html';
+        }
+    </script>
+</body>
+
+</html>
